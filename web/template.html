@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EV Battery Thermal Simulator</title>
+<meta name="claude:search" content="Engineering dashboard for a simulated electric scooter battery pack. A charcoal panel shows a heatmap of 210 cells in three zones with time playback, beside sliders for ambient temperature, speed, charging and cooling. Tabs compare cooling cost by city and show a cell failure study. Also called a battery thermal digital twin or BTMS dashboard.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+/* charcoal and off-white carry the page; teal = action and cool, amber = warm, red = at or over a limit */
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f3,#12171a);--card:light-dark(#fff,#1b2125);--ink:light-dark(#1c2226,#eceeec);--soft:light-dark(#566168,#a7b2b7);--line:light-dark(#dce1e0,#323c42);--fill:light-dark(#e6eae9,#2a3338);--teal:light-dark(#00717a,#4cc0c7);--on:light-dark(#fff,#0f1a1c);--cell:light-dark(#c76a00,#d97a12);--air:light-dark(#00909b,#22a3a8);--amber:light-dark(#9a5200,#f0ab4a);--red:light-dark(#b91c2c,#ff8088);--mute:light-dark(#b9c2c2,#56636a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h2{font-size:19px;font-weight:600;line-height:1.25}h3{font-size:16px;font-weight:600;line-height:1.3}
+.wrap{max-width:1440px;margin:auto;padding:0 20px}.soft{color:var(--soft)}small,.small{font-size:14px;line-height:1.4}.scroll{overflow-x:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+button,select{font:500 15px/1.2 Barlow,system-ui,sans-serif;color:inherit}button{cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:7px;background:var(--card);padding:0 15px}
+button.main{background:var(--teal);border-color:var(--teal);color:var(--on);font-weight:600}button:disabled{opacity:.45;cursor:default}
+a{color:var(--teal)}:focus-visible{outline:3px solid var(--air);outline-offset:2px}.busy{opacity:.5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:#1c2226;color:#eceeec;--line:#46525a;--card:#283137;--teal:#4cc0c7;--on:#0f1a1c;--soft:#b4bfc4}
+.bar1{display:flex;align-items:center;gap:12px 28px;padding-block:14px;flex-wrap:wrap}.id{flex:1 1 380px}h1{font-size:24px;font-weight:700;line-height:1.15}.id p{color:var(--soft);font-size:15px;margin-top:3px}
+.run{font-size:15px;line-height:1.3;text-align:right}.run b{display:block;font-weight:600}.run span{color:var(--soft);font-size:14px}.acts{display:flex;gap:8px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px 26px;overflow-x:auto}.tabs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 2px;color:var(--soft);font-size:16px}.tabs [aria-selected=true]{color:#fff;border-color:var(--teal);font-weight:600}
+main.wrap{padding-block:18px 48px}
+@media(max-width:700px){h1{font-size:21px}.run{text-align:left;width:100%}.acts{width:100%}.acts button{flex:auto;padding:0 8px;white-space:nowrap}.id{flex-basis:100%}.tabs{gap:4px 20px}}
+</style>
+<header class="top"><div class="wrap"><div class="bar1">
+<div class="id"><h1>EV Battery Thermal Simulator</h1><p id="config"></p></div>
+<div class="run" role="status"><b id="run-state">Loading</b><span>Simulated data, no live sensors</span></div>
+<div class="acts"><button type="button" class="main" id="b-run">Run</button><button type="button" id="b-pause">Pause</button><button type="button" id="b-reset">Reset run</button><button type="button" id="b-export">Export CSV</button></div>
+</div>
+<div class="tabs" role="tablist" aria-label="Views"><button type="button" role="tab" id="t-twin" aria-controls="twin">Thermal simulator</button><button type="button" role="tab" id="t-analytics" aria-controls="analytics">Economics and cities</button><button type="button" role="tab" id="t-safety" aria-controls="safety">Validation and safety</button></div>
+</div></header>
+<main class="wrap">
+<div role="tabpanel" id="twin" aria-labelledby="t-twin">
+<style>
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:16px}
+.kpis>div{padding:12px 16px 13px;border-left:1px solid var(--line)}.kpis>div:first-child{border:0}.kpis h2{font-size:14px;font-weight:500;color:var(--soft)}.kpis b{display:block;font-size:27px;font-weight:600;line-height:1.2;white-space:nowrap}.kpis p{font-size:14px;line-height:1.3;color:var(--soft)}
+#k-state{display:flex;align-items:center;gap:8px;font-size:21px;line-height:32px}#k-state svg{width:15px;height:15px;flex:none}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:16px}.col{display:grid;gap:16px;align-content:start}.col:first-child{grid-template-rows:auto 1fr auto;align-content:stretch}.col:last-child{grid-template-rows:auto 1fr;align-content:stretch}.chcard{display:flex;flex-direction:column}
+@media(max-width:1180px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpis>div:nth-child(4){border-left:0}.kpis>div:nth-child(n+4){border-top:1px solid var(--line)}}
+@media(max-width:980px){.lay{grid-template-columns:minmax(0,1fr)}.col{display:contents}.lay .stage{order:1}.ctl{order:2}.chcard{order:3}.rec{order:4}.low{order:5}}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis>div{padding:10px 12px}.kpis>div:nth-child(odd){border-left:0}.kpis>div:nth-child(even){border-left:1px solid var(--line)}.kpis>div:nth-child(n+3){border-top:1px solid var(--line)}.kpis b{font-size:24px}#k-state{font-size:18px}.card{padding:16px 14px}.wrap{padding:0 12px}}
+</style>
+<div class="kpis"><div><h2>Maximum cell temperature</h2><b id="k-max">–</b><p id="k-max-s"></p></div><div><h2>Average pack temperature</h2><b id="k-avg">–</b><p>Weighted by cells in each zone</p></div><div><h2>Temperature differential</h2><b id="k-dt">–</b><p id="k-dt-s"></p></div><div><h2>State of charge</h2><b id="k-soc">–</b><p id="k-soc-s"></p></div><div><h2>Thermal status</h2><b id="k-state"></b><p id="k-state-s"></p></div><div id="k-deg-box"><h2>Estimated degradation</h2><b id="k-deg">–</b><p id="k-deg-s"></p></div></div>
+<div class="lay"><div class="col">
+<style>
+.stage{background:#1d2428;color:#eceeec;border-radius:10px;padding:18px 20px 14px;--soft:#b4bfc4;--line:#3b464d;--fill:#313b41;--card:#283137;--teal:#4cc0c7;--on:#0f1a1c;--ink:#eceeec;--air:#4cc0c7;--mute:#77858c}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap}.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}.seg button{border:0;border-radius:0;background:none;color:var(--soft);font-size:14px;padding:0 13px}.seg [aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:600}.seg button:focus-visible{outline-offset:-3px}
+.pack{display:grid;grid-template-columns:minmax(0,440px) minmax(230px,1fr);gap:26px;margin-top:12px;justify-content:center}.map{display:block;width:100%;height:auto}
+.map [data-z]{cursor:pointer;outline:none}.map [data-z]:focus-visible{outline:none;stroke:#fff;stroke-width:3}.ring{fill:none;pointer-events:none}
+.scale{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;font-size:14px;color:var(--soft)}.ticks{position:relative;height:20px}.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}#ramp{height:12px;border-radius:3px}
+.info{display:flex;flex-direction:column;gap:12px}.zones{display:grid;gap:4px}.zones button{display:grid;grid-template-columns:14px 1fr auto;gap:11px;align-items:center;text-align:left;background:none;border-color:transparent;padding:5px 10px;min-height:48px}.zones button[aria-pressed=true]{background:var(--card);border-color:#66757d}.zones i{width:14px;height:14px;border-radius:50%}.zones small{display:block;color:var(--soft);font-weight:400}.zones b{font-size:20px;font-weight:600}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:15px}dt{color:var(--soft)}dd{margin:0;font-weight:600;text-align:right}.info dl{border-top:1px solid var(--line);padding-top:12px}
+.play{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 16px;align-items:center;border-top:1px solid var(--line);margin-top:14px;padding-top:10px}.play b{font-size:21px;font-weight:600;min-width:54px;display:inline-block}#p-toggle{width:44px;padding:0;display:grid;place-items:center}#p-toggle svg{width:16px;height:16px;fill:currentColor}
+.track svg{display:block;width:100%;height:10px}.time{display:flex;align-items:center;gap:12px}
+input[type=range]{--done:calc(9px + (100% - 18px)*var(--p,0));-webkit-appearance:none;appearance:none;display:block;width:100%;height:32px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(var(--teal),var(--teal)) 0/var(--done) 100% no-repeat var(--fill)}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(var(--teal),var(--teal)) 0/var(--done) 100% no-repeat var(--fill)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6.5px;border-radius:50%;background:var(--teal);border:3px solid var(--card)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--teal);border:3px solid var(--card)}input:disabled{opacity:.4;cursor:default}
+@media(max-width:700px){.stage{padding:16px 12px 12px}.pack{grid-template-columns:minmax(0,1fr);gap:16px}.play{grid-template-columns:1fr auto}.track{grid-column:1/-1;grid-row:1}}
+</style>
+<section class="stage" aria-labelledby="pack-h"><div class="head"><div><h2 id="pack-h">Battery pack heatmap</h2><p class="small soft">The model resolves three cell zones and the case. Cells in a zone share one value. Dashes mark the hottest.</p></div>
+<div class="seg" role="group" aria-label="Colour scale"><button type="button" id="s-abs" aria-pressed="true">20 to 60°C</button><button type="button" id="s-fit" aria-pressed="false">Fit to pack</button></div></div>
+<div class="pack"><svg class="map" id="map" viewBox="-26 -26 652 612" role="group" aria-label="Battery pack seen from above, 14 by 15 cells. Select a zone for details."></svg>
+<div class="info"><div class="zones" id="zones" role="group" aria-label="Zones"></div><dl id="z-data"></dl>
+<div class="scale" style="grid-template-columns:1fr;margin-top:auto"><div id="ramp"></div><div class="ticks" id="ticks"></div><span id="scale-note"></span></div></div></div>
+<div class="play"><div class="time"><button type="button" id="p-toggle" aria-label="Play"></button><b id="p-time">–</b></div><div class="track"><svg id="strip" preserveAspectRatio="none" viewBox="0 0 720 10" aria-hidden="true"></svg><input type="range" id="clock-o" min="0" max="719" value="300" aria-label="Time of day"></div>
+<div class="seg" role="group" aria-label="Playback speed"><button type="button" data-rate="15">Slow</button><button type="button" data-rate="45" aria-pressed="true">Normal</button><button type="button" data-rate="120">Fast</button></div></div>
+</section>
+<style>
+.key{display:flex;flex-wrap:wrap;gap:3px 18px;font-size:14px;color:var(--soft)}.key i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle}.key i.b{height:9px}
+.chart{position:relative;flex:1 1 310px;min-height:310px;max-height:560px;margin-top:8px;cursor:crosshair;touch-action:pan-y;-webkit-user-select:none;user-select:none}.chart svg{position:absolute;inset:0;width:100%;height:100%}.chart text{font:14px Barlow,system-ui,sans-serif;fill:var(--soft)}.chart .hal{paint-order:stroke;stroke:var(--card);stroke-width:5px;font-weight:500}
+.tip{position:absolute;z-index:4;pointer-events:none;background:#1c2226;color:#eceeec;border:1px solid #46525a;border-radius:7px;padding:8px 11px;font-size:14px;line-height:1.45;opacity:0;white-space:nowrap}
+</style>
+<section class="card chcard" aria-labelledby="ch-h"><div class="head" style="margin-bottom:8px"><h2 id="ch-h">Temperature over the day</h2><p class="small soft" id="heat-in"></p></div>
+<div class="key"><span><i style="background:var(--cell)"></i>Hottest cells, shaded down to coolest</span><span><i style="background:var(--air)"></i>Outside air</span><span><i style="background:var(--mute)"></i>Pack case</span><span><i class="b" style="background:var(--mute)"></i>Riding</span><span><i class="b" style="background:var(--teal)"></i>Charging</span></div>
+<div class="chart" id="chart"><svg role="img" aria-label="Line chart of cell, case and outside air temperature over one day, with limits at 45, 50 and 60 degrees"></svg><div class="tip" id="tip"></div></div></section>
+<section class="card low" aria-labelledby="cmp-h"><h2 id="cmp-h">Cooling performance on this day</h2><p class="small soft">Range of the hottest cells for each method, same settings. Red line: 50°C charging limit. Select a row to apply it.</p>
+<div class="cmph" aria-hidden="true"><span>Method</span><span class="ax" id="cmp-ax"></span><span class="num">Peak</span><span class="num">Largest gap</span><span class="num">Cooling energy</span></div><ul class="cmp" id="cmp"></ul></section>
+</div>
+<style>
+.ctl{display:grid;gap:15px}.ctl label{display:block;font-size:15px;font-weight:500}.ctl output{float:right;font-weight:600}.ctl select{display:block;width:100%;height:44px;margin-top:5px;border:1px solid var(--mute);border-radius:7px;background:var(--card);padding:0 9px}.ctl .small{color:var(--soft);font-weight:400}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ctl input{margin-top:1px}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"";width:7px;height:7px;border:solid;border-width:0 2px 2px 0;transform:rotate(-45deg);margin-left:3px}details[open]>summary::before{transform:rotate(45deg)}.ctl details{border-block:1px solid var(--line)}.ctl details>div{display:grid;gap:13px;padding:4px 0 14px}
+@media(min-width:561px) and (max-width:980px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px}.ctl .full,.ctl>.head,.ctl details{grid-column:1/-1}.ctl details>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px}}
+</style>
+<div class="col"><form class="card ctl" id="form"><div class="head"><h2>Simulation controls</h2></div>
+<div class="two full"><label>City<select id="city"></select></label><label>Day<select id="when"></select></label></div>
+<label>Peak ambient temperature <output id="o-ambient"></output><input type="range" id="ambient" min="15" max="50" step="0.1"><span class="small" id="o-night"></span></label>
+<label>Driving profile<select id="rider"></select></label>
+<label>Top speed in the cycle <output id="o-speed"></output><input type="range" id="speed" min="0.8" max="1.8" step="0.05"></label>
+<label>Home charging rate <output id="o-crate"></output><input type="range" id="crate" min="0.1" max="0.5" step="0.01"></label>
+<label class="full">Cooling method<select id="cooling"></select></label>
+<details id="adv"><summary>Advanced parameters</summary><div>
+<label>Distance per day <output id="o-km"></output><input type="range" id="km" min="5" max="120" step="1"></label>
+<label>Time parked in sun <output id="o-sun"></output><input type="range" id="sun" min="0" max="100" step="5"></label>
+<label>Charge limit <output id="o-lim"></output><input type="range" id="lim" min="70" max="100" step="1"></label>
+<label>Home charging starts <output id="o-plugin"></output><input type="range" id="plugin" min="19" max="28" step="0.5"></label>
+<label>Cooling switches on at <output id="o-tset"></output><input type="range" id="tset" min="22" max="40" step="0.5"></label></div></details>
+<button type="button" id="b-defaults" class="full">Reset to defaults</button></form>
+<section class="card rec" id="rec" aria-labelledby="rec-h" aria-live="polite"><h2 id="rec-h">Recommended cooling</h2><p id="r-flat" hidden><b>This trip is beyond the pack's range.</b> The battery runs flat on the hottest day or a typical day. Reduce distance per day or top speed to get a recommendation.</p><div id="r-body" class="rec"><div><p class="name" id="r-name">Calculating…</p><p class="small soft" id="r-sub"></p></div>
+<div class="pair"><div><span class="small soft">Estimated annual cost</span><b id="r-cost">–</b><span class="small soft" id="r-cost-s"></span></div><div><span class="small soft">Estimated battery life</span><b id="r-life">–</b><span class="small soft" id="r-life-s"></span></div></div>
+<ul id="r-why"></ul><button type="button" class="main" id="r-apply">Apply this cooling</button>
+<details open><summary>Assumptions and limits</summary><p class="small soft">Annual figures use the selected city's 12-month climate, not the ambient slider. Cooling prices, sun exposure and heat paths are engineering estimates. Life means years to 30% capacity loss. Likely ranges cover 8 in 10 runs with uncertain inputs varied, scaled from default settings. The model has not been checked against a real scooter. Do not use it to judge whether a pack is safe.</p></details></div></section>
+</div></div>
+<style>
+
+.cmp{list-style:none;margin:10px 0 0;padding:0}.cmp button{width:100%;display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr) 76px 84px 104px;gap:4px 16px;align-items:center;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:8px;min-height:50px}.cmp button[aria-pressed=true]{background:var(--fill);font-weight:600}
+.cmph{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr) 76px 84px 104px;gap:4px 16px;padding:0 8px;margin-top:12px;font-size:14px;line-height:1.25;color:var(--soft);align-items:end}.rng{position:relative;height:24px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}.rng i{position:absolute;top:8px;height:8px;border-radius:4px;background:var(--mute)}[aria-pressed=true] .rng i{background:var(--cell)}.rng u{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}.num{text-align:right}
+.ax{position:relative;height:18px}.ax span{position:absolute;transform:translateX(-50%)}
+.rec{display:grid;gap:14px;align-content:start}.rec .name{font-size:22px;font-weight:600;line-height:1.2}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border-block:1px solid var(--line);padding:12px 0}.pair b{display:block;font-size:25px;font-weight:600;line-height:1.2}.rec ul{margin:0;padding-left:19px;display:grid;gap:5px}
+@media(max-width:860px){.cmp button,.cmph{grid-template-columns:minmax(0,1fr) 58px 58px 62px;gap:4px 8px}.cmp .rng,.cmph .ax{grid-column:1/-1;grid-row:2}}
+</style>
+
+</div>
+
+<div role="tabpanel" id="analytics" aria-labelledby="t-analytics" hidden>
+<style>
+.stack{display:grid;gap:16px}.lede{max-width:78ch;margin-top:5px}.eco{list-style:none;margin:14px 0 0;padding:0}.eco li{display:grid;grid-template-columns:minmax(0,1.2fr) 104px minmax(0,1.5fr);gap:4px 24px;align-items:center;border-top:1px solid var(--line);padding:11px 8px}.eco li.on{background:var(--fill)}.eco small{display:block;color:var(--soft)}
+.bar{--r:84px;display:flex;align-items:center;gap:9px;font-weight:500}.bar i{height:16px;border-radius:0 4px 4px 0;background:var(--mute);flex:none}.on .bar i,.bar i.on{background:var(--cell)}.eco .best{color:var(--teal);font-weight:600}
+.grid{width:100%;border-collapse:separate;border-spacing:4px;margin-top:12px;table-layout:fixed}.grid th{font-weight:500;text-align:left;color:var(--soft);padding:2px 6px}.grid tbody th{color:var(--ink);font-weight:600}.grid tr{height:1px}.grid td{padding:0;height:inherit}.grid button{width:100%;height:100%;text-align:left;padding:9px 12px;background:var(--fill);border-color:transparent;line-height:1.3}.grid button.ch{background:var(--teal);color:var(--on)}.grid button:hover{border-color:var(--ink)}.grid b{display:block;font-weight:600;font-size:16px}.grid span{display:block;font-size:14px}
+.full-t{border-collapse:collapse;width:100%;min-width:680px;font-size:15px}.full-t th{font-weight:500;color:var(--soft);text-align:left}.full-t th,.full-t td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line)}
+.sens{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:9px 16px;align-items:center;margin-top:14px}
+@media(max-width:600px){.eco li{grid-template-columns:minmax(0,1fr) auto;padding:11px 4px}.eco .bar{grid-column:1/-1}.sens{grid-template-columns:minmax(0,120px) minmax(0,1fr);font-size:15px;line-height:1.25}.grid,.grid thead,.grid tbody{display:block}.grid tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:12px;height:auto}.grid td{height:auto}.grid thead tr{margin:0 0 6px}.grid thead th{font-size:14px;line-height:1.2;padding:0 2px}.grid thead th:first-child{display:none}.grid tbody th{grid-column:1/-1;padding:0}.grid button{padding:8px}}
+</style>
+<div class="stack"><section class="card"><h2>Annual cost of each cooling method</h2><p class="lede soft" id="eco-t"></p><ul class="eco" id="eco"></ul></section>
+<section class="card"><h2>Best setup by city: a better case wins 12 of 15, a chiller wins 3</h2><p class="lede soft">Cheapest result after an optimiser tuned hardware size, charge limit and charging time, with half the day in sun. Prices are estimates, so small margins are close to a tie. Select a result to load it into the simulator.</p>
+<table class="grid"><thead><tr><th style="width:15%">City</th><th>Office commuter</th><th>Fast rider</th><th>Delivery rider</th></tr></thead><tbody id="best"></tbody></table>
+<details><summary>Cost of every option</summary><div class="scroll"><table class="full-t"><thead><tr><th>City</th><th>Rider</th><th>Stock, 100% charge</th><th>Better habits only</th><th>Best case</th><th>Best fan</th><th>Best chiller</th></tr></thead><tbody id="full"></tbody></table></div></details></section>
+<section class="card"><h2 id="be-h"></h2><p class="lede soft">The most a chiller could cost and still match a better passive case over eight years, for a delivery rider with half the day in sun. Above the dashed line, the chiller is the cheaper choice. Both use the optimiser's hardware and their cheapest charge limit.</p><p class="lede" id="be-r"></p>
+<div class="chart" id="be" style="height:340px;flex:none;max-height:none;cursor:default"><svg role="img" aria-label="Line chart of break-even chiller price against daily distance for five cities"></svg></div>
+<details><summary>Break-even table</summary><div class="scroll"><table class="full-t"><thead id="be-th"></thead><tbody id="be-tb"></tbody></table></div></details></section>
+<section class="card"><h2>Sun exposure decides most of the case for liquid cooling</h2><p class="lede soft">What a liquid loop saves a Nagpur commuter over eight years after upkeep, charging to 100%. It costs about ₹8,000 to buy, so only the amber bars pay it back.</p><div class="sens" id="sens"></div></section></div></div>
+
+<div role="tabpanel" id="safety" aria-labelledby="t-safety" hidden>
+<style>
+.fail{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:22px 44px;margin-top:14px}.kj{display:grid;gap:9px;align-content:start}.kj h3{margin-top:8px}.kj .bar{--r:76px;margin-top:3px}.warn{border-left:0;background:#1d2428;color:#eceeec;border-radius:8px;padding:13px 16px;margin-top:8px}
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tri ul{margin:8px 0 0;padding-left:19px;display:grid;gap:6px;font-size:15px}@media(max-width:860px){.fail,.tri{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="stack"><section class="card"><h2>Validation against measured data</h2><div id="val" style="display:grid;gap:8px"></div></section><section class="card stage" id="fail-box"><h2>If one core cell fails on the hottest day on record</h2><p class="lede soft" id="f-text"></p>
+<div class="fail"><div><svg class="map" id="burn" viewBox="0 0 600 560" role="img" aria-label="Highest temperature each cell reaches after one core cell fails"></svg><div class="scale" style="grid-template-columns:1fr;margin-top:12px"><div id="burn-ramp" style="height:12px;border-radius:3px"></div><div class="ticks" id="burn-t"></div></div></div>
+<div class="kj" id="f-kj"></div></div></section>
+<div class="tri"><section class="card"><h2>Checked</h2><ul><li>The drive cycle covers the official 3.948 km.</li><li>Energy balances to within a millionth.</li><li>Ageing is scaled to one hobbyist test of the LG M50T: 82% capacity left after 500 full cycles.</li><li>This page and the Python model give the same numbers in an automated test.</li></ul></section>
+<section class="card"><h2>Assumed</h2><ul><li>Sun-exposed area, internal heat paths and rider schedules are estimates, not measurements.</li><li>Cooling prices, weights and upkeep are estimates.</li><li>Pack price is ₹20,000 per kWh, within the ₹15,000–25,000 quoted in India.</li><li>Comparisons are firmer than absolute years.</li></ul></section>
+<section class="card"><h2>Left out</h2><ul><li>Differences between cells in one zone.</li><li>Resistance growth and reversible heat.</li><li>In the failure study: flame, side-wall rupture and neighbours heating themselves above about 93°C. All can make it worse.</li></ul></section></div>
+<section class="card"><h2>Sources</h2><p class="small" style="max-width:110ch;margin-top:6px">Ageing: Schmalstieg and others, 2014. Failure heat: <a href="https://www.sciencedirect.com/science/article/am/pii/S0378775321011411">LG M50 calorimetry</a>. Runaway temperatures: <a href="https://wrap.warwick.ac.uk/id/eprint/166297/1/WRAP-Combined-numerical-and-experimental-studies-of-21700-lithium-ion-battery-thermal-runaway-induced-by-different-thermal-abuse-Wen-22.pdf">Warwick 21700 tests</a>. Cell: LG M50 datasheet via <a href="https://www.batterydesign.net/lg-21700-m50/">batterydesign.net</a>. Cycle test: <a href="https://endless-sphere.com/sphere/threads/lg-m50t-grade-a-high-capacity-5000mah-21700-cells-test.101716/">Endless Sphere</a>. City temperatures: 1991–2020 normals, from Wikipedia climate tables. Pack voltage and size: <a href="https://media.atherenergy.com/450XS_Brochure_Jan_24.pdf">Ather brochure</a>. Prices: <a href="https://www.samil.in/blog/ev%20battery%20life%20and%20replacement%20cost-162">Samil</a>.</p></section></div></div>
+</main>
+<div id="toast" role="status" class="tip" style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);white-space:normal;max-width:min(420px,92vw)"></div>
+<script id="data" type="application/json">@@DATA@@</script>
+<script id="engine">
+@@ENGINE@@
+</script>
+<script>{
+const {P,optimum,grid,sens,unc,brk,valid}=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const MON='January February March April May June July August September October November December'.split(' ');
+const inr=x=>(x<0?'−':'')+'₹'+Math.abs(Math.round(x)).toLocaleString('en-IN'),c1=x=>x.toFixed(1)+'°C',yrs=x=>x.toFixed(1)+' years';
+const clock=h=>{const m=Math.round((((h%24)+24)%24)*60)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
+const fill=(id,o)=>$(id).innerHTML=o.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+fill('city',Object.keys(P.cities).map(c=>[c,c]));fill('when',[['record','Record high'],...MON.map((m,i)=>[i,'Typical '+m])]);
+fill('rider',Object.entries(P.riders).map(([k,r])=>[k,r.label]));fill('cooling',Object.entries(P.cooling).map(([k,c])=>[k,c.label]));
+const IDC_TOP=Math.max(...P.idc.map(x=>x[0])),WARM=45,CHG=P.limits.charge_max_c,CRIT=P.limits.ride_max_c,N=P.pack.ns*P.pack.np;
+$('config').textContent=`Physics based, with digital twin calibration. Electric scooter, ${P.pack.kwh} kWh pack, ${P.pack.ns}S${P.pack.np}P, ${N} NMC 21700 cells`;
+
+// ---- colour: 20 to 60 C runs teal, amber, red; "fit" uses amber alone so red always means a limit ----
+const mix=(a,b,t)=>`rgb(${a.map((x,i)=>Math.round(x+(b[i]-x)*t)).join()})`;
+const along=(s,t)=>{if(t<=s[0][0])return mix(s[0][1],s[0][1],0);for(let i=1;i<s.length;i++)if(t<s[i][0])return mix(s[i-1][1],s[i][1],(t-s[i-1][0])/(s[i][0]-s[i-1][0]));const e=s[s.length-1][1];return mix(e,e,0)};
+const ABS=[[20,[18,84,98]],[35,[44,158,164]],[44.9,[176,218,204]],[45,[246,190,74]],[49.9,[226,122,28]],[50,[222,60,48]],[60,[150,12,34]]],FIT=[[0,[250,232,204]],[.5,[232,150,48]],[1,[150,72,4]]];
+const css=(s,a,b)=>`linear-gradient(90deg,${s.map(([v,c])=>`rgb(${c.join()}) ${100*(v-a)/(b-a)}%`).join()})`;
+const ZN=[['Outer ring',54],['Middle rings',84],['Core',72],['Pack case',0]],COL=[8,9,10,3];
+const zoneAt=a=>{const i=Math.floor(a/15),j=a%15,d=Math.min(i,13-i,j,14-j);return d<1?0:d<3?1:2};
+const dot=a=>`<circle cx="${20+40*(a%15)}" cy="${20+40*Math.floor(a/15)}" r="17"/>`,all=Array.from({length:N},(_,a)=>a);
+$('map').innerHTML=`<rect data-z="3" x="-15" y="-15" width="630" height="590" rx="18" fill="none" stroke-width="14" pointer-events="stroke"/>`+[0,1,2].map(z=>`<g data-z="${z}">${all.filter(a=>zoneAt(a)===z).map(dot).join('')}</g>`).join('')+'<path class="ring" id="hot" stroke="#fff" stroke-width="3" stroke-dasharray="9 7"/><path class="ring" id="sel" stroke="#fff" stroke-width="4"/>';
+const box=k=>`M${40*k} ${40*k}H${600-40*k}V${560-40*k}H${40*k}Z`,OUT=[box(0)+box(1),box(1)+box(3),box(3),'M-24 -24H624V584H-24Z'];
+$('map').querySelectorAll('[data-z]').forEach(e=>{e.setAttribute('tabindex',0);e.setAttribute('role','button')});
+$('zones').innerHTML=ZN.map(([n,c],z)=>`<button type="button" data-z="${z}"><i></i><span>${n}<small></small></span><b></b></button>`).join('');
+$('burn').innerHTML=all.map(dot).join('');
+
+// ---- inputs ----
+const SL=['ambient','speed','crate','km','sun','lim','plugin','tset','clock-o'];
+const paint=e=>e.style.setProperty('--p',(e.value-e.min)/(e.max-e.min));
+const START={city:'Hyderabad',when:'4',ambient:38.8,rider:'commuter',speed:1,crate:P.home_c_rate,cooling:'stock',km:24,sun:50,lim:100,plugin:19.5,tset:30};
+for(const k in START)$(k).value=START[k];
+const weather=()=>{const c=P.cities[$('city').value],w=$('when').value,m=w==='record'?hottest(c):+w;return{max:w==='record'?c.record:c.max[m],swing:c.max[m]-c.min[m]}};
+const read=()=>{const w=weather(),tmax=+$('ambient').value,k=$('rider').value;return{city:$('city').value,rider:k,cool:$('cooling').value,tmax,tmin:tmax-w.swing,r:{...P.riders[k],speed_x:+$('speed').value},crate:+$('crate').value,o:{km:+$('km').value,sun:$('sun').value/100,soc_max:$('lim').value/100,home_h:$('plugin').value%24,t_set:+$('tset').value}}};
+
+let day,q,job=0,worker,timer,due,res,cmp,sel=null,fit=false,playing=false,rate=45,scale,computing=true;
+const nowK=()=>+$('clock-o').value;
+const STAT={ok:['Normal','var(--teal)','<circle cx="8" cy="8" r="7"/>'],warm:['Warm','var(--amber)','<path d="M8 1l7.5 14H.5z"/>'],stop:['No charging','var(--red)','<path d="M8 0l8 8-8 8-8-8z"/>'],crit:['Critical','var(--red)','<path d="M1 1h14v14H1z"/>']};
+const status=t=>t>=CRIT?'crit':t>=CHG?'stop':t>=WARM?'warm':'ok';
+
+function show(){
+  if(!day)return;const k=nowK(),d=day.trace[k],[h,ta,tc,ts,soc,st,on,lo]=d,z=[d[8],d[9],d[10],ts];
+  paint($('clock-o'));$('clock-o').setAttribute('aria-valuetext',clock(h));$('p-time').textContent=clock(h);
+  const base=Math.min(...z),span=Math.max(1,Math.max(...z)-base),col=t=>fit?along(FIT,(t-base)/span):along(ABS,t);
+  $('map').querySelectorAll('[data-z]').forEach(e=>{const n=+e.dataset.z;e.setAttribute(n===3?'stroke':'fill',col(z[n]));e.setAttribute('aria-label',`${ZN[n][0]}, ${c1(z[n])}`)});
+  const hz=[0,1,2].reduce((a,b)=>z[b]>z[a]?b:a),s=sel??hz;$('hot').setAttribute('d',OUT[hz]);$('sel').setAttribute('d',sel===null||sel===hz?'':OUT[sel]);
+  [...$('zones').children].forEach((b,n)=>{b.setAttribute('aria-pressed',n===s);b.querySelector('i').style.background=col(z[n]);b.querySelector('b').textContent=c1(z[n]);b.querySelector('small').textContent=n===3?'Aluminium shell':`${ZN[n][1]} cells${n===hz?', hottest now':''}`});
+  const v=day.trace.map(x=>x[COL[s]]),pk=v.reduce((a,x,i)=>x>v[a]?i:a,0),over=v.filter(x=>x>=WARM).length/30;
+  $('z-data').innerHTML=[['Peak today',`${c1(v[pk])} at ${clock(day.trace[pk][0])}`],['Lowest today',c1(Math.min(...v))],['Against outside air',`${z[s]>=ta?'+':'−'}${c1(Math.abs(z[s]-ta))}`],[`Time above ${WARM}°C`,over?over.toFixed(1)+' h':'none']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  if(fit){$('ticks').innerHTML=`<span style="left:0">${c1(base)}</span><span style="left:100%">${c1(base+span)}</span>`}
+  const hot=day.trace.reduce((a,x,i)=>x[2]>day.trace[a][2]?i:a,0);
+  $('k-max').textContent=c1(tc);$('k-max-s').textContent=`Peak ${c1(day.t_peak)} at ${clock(day.trace[hot][0])}`;$('k-avg').textContent=c1((z[0]*54+z[1]*84+z[2]*72)/N);
+  $('k-dt').textContent=c1(tc-lo);$('k-dt-s').textContent=`Largest today ${c1(day.spread)}`;$('k-soc').textContent=Math.round(soc*100)+'%';$('k-soc-s').textContent=['Parked','Riding','Charging'][st]+(on?', cooling on':', cooling off');
+  const [n,c,i]=STAT[status(tc)];if($('k-state').textContent!==n)$('k-state').innerHTML=`<svg viewBox="0 0 16 16" fill="${c}" aria-hidden="true">${i}</svg>${n}`;
+  const m=CHG-tc;$('k-state-s').textContent=tc>=CRIT?`${c1(tc-CRIT)} over riding limit`:m>0?`${c1(m)} below charging limit`:`${c1(CRIT-tc)} below riding limit`;
+  $('run-state').textContent=playing?`Running, ${clock(h)}`:computing?'Calculating annual results':`Ready, ${k===0?'at start of day':'paused at '+clock(h)}`;
+  const g=$('chart').querySelector('#now');g&&g.setAttribute('transform',`translate(${scale.x(k)} 0)`);
+}
+function legend(){
+  $('ramp').style.background=fit?css(FIT,0,1):css(ABS,20,60);if(!fit)$('ticks').innerHTML=[20,30,40,50,60].map(t=>`<span style="left:${(t-20)*2.5}%">${t}°C</span>`).join('');
+  $('scale-note').textContent=fit?'Colours show the gap between zones, not danger.':`Amber from ${WARM}°C. Red from the ${CHG}°C charging limit.`;$('s-abs').setAttribute('aria-pressed',!fit);$('s-fit').setAttribute('aria-pressed',fit);
+}
+function draw(){
+  if(!day)return;const svg=$('chart').querySelector('svg'),W=svg.clientWidth,H=svg.clientHeight,l=44,r=10,t=12,b=46,tr=day.trace;if(!W)return;
+  const lo=Math.floor(Math.min(...tr.flatMap(d=>[d[1],d[3],d[7]]))/10)*10,hi=Math.max(64,day.t_peak+3),x=k=>l+(W-l-r)*k/719,y=v=>t+(H-t-b)*(hi-v)/(hi-lo);scale={x,l,w:W-l-r};
+  const line=j=>'M'+tr.map((d,k)=>k%2?'':`${x(k).toFixed(1)} ${y(d[j]).toFixed(1)}`).filter(Boolean).join('L');let s='',k0=0,strip='';
+  for(let v=lo;v<=60;v+=10)s+=`<path d="M${l} ${y(v)}H${W-r}" stroke="var(--line)"/><text x="${l-8}" y="${y(v)+5}" text-anchor="end">${v}°C</text>`;
+  for(let h=6;h<=28;h+=W<560?6:3)s+=`<text x="${x((h-5)*30)}" y="${H-5}" text-anchor="middle">${clock(h)}</text>`;
+  for(let k=1;k<=720;k++)if(k===720||tr[k][5]!==tr[k0][5]){const f=tr[k0][5]===1?'var(--mute)':'var(--teal)';if(tr[k0][5]){s+=`<rect x="${x(k0)}" y="${H-b+7}" width="${Math.max(2,x(k)-x(k0))}" height="9" rx="2" fill="${f}"/>`;strip+=`<rect x="${k0}" y="2" width="${Math.max(3,k-k0)}" height="6" fill="${f}"/>`}k0=k}
+  $('strip').innerHTML=strip;
+  s+=`<path d="${line(2)}L${tr.map((d,k)=>k%2?'':`${x(k).toFixed(1)} ${y(d[7]).toFixed(1)}`).filter(Boolean).reverse().join('L')}Z" fill="var(--cell)" fill-opacity=".2"/><path d="${line(3)}" fill="none" stroke="var(--mute)" stroke-width="1.5"/><path d="${line(1)}" fill="none" stroke="var(--air)" stroke-width="2"/><path d="${line(2)}" fill="none" stroke="var(--cell)" stroke-width="2.5"/><g id="now"><path d="M0 ${t}V${H-b}" stroke="var(--ink)" stroke-width="1.5"/></g>`;
+  for(const [v,n,c] of [[WARM,'Warm','var(--amber)'],[CHG,'Charging blocked','var(--red)'],[CRIT,'Riding limit','var(--red)']])s+=`<path d="M${l} ${y(v)}H${W-r}" stroke="${c}" stroke-width="1.5" stroke-dasharray="6 5"/><text class="hal" x="${l+6}" y="${y(v)-5}" style="fill:${c}">${n}, ${v}°C</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;show();
+}
+function drawCmp(){
+  const a=15,b=65,px=v=>Math.max(0,Math.min(100,(v-a)/(b-a)*100)),had=document.activeElement?.dataset?.cool;$('cmp-ax').innerHTML=[20,30,40,50,60].map(v=>`<span style="left:${px(v)}%">${v}°C</span>`).join('');
+  $('cmp').innerHTML=Object.entries(cmp).filter(([k])=>P.cooling[k]).map(([k,c])=>`<li><button type="button" data-cool="${k}" aria-pressed="${k===$('cooling').value}"><span>${P.cooling[k].label}</span><span class="rng"><i style="left:${px(c.lo)}%;width:${Math.max(1,px(c.hi)-px(c.lo))}%"></i><u style="left:${px(CHG)}%"></u></span><span class="num">${c1(c.hi)}</span><span class="num">${c1(c.gap)}</span><span class="num">${Math.round(c.wh)} Wh</span></button></li>`).join('');
+  if(had)$('cmp').querySelector(`[data-cool=${had}]`)?.focus({preventScroll:true});
+}
+function decide(){
+  const ok=isFinite(res.opts[$('cooling').value].total);$('r-body').hidden=!ok;$('r-flat').hidden=ok;$('eco').hidden=!ok;
+  if(!ok){$('k-deg').textContent='–';$('k-deg-s').textContent='Not available';$('eco-t').textContent='This trip is beyond the pack\'s range, so there are no yearly figures. Reduce distance or top speed.';return}
+  const k=$('cooling').value,y=res.opts[k],rank=Object.entries(res.opts).filter(([n])=>P.cooling[n]).filter(x=>isFinite(x[1].total)).sort((a,b)=>a[1].total-b[1].total),[[bk,b],[nk,n]=[bk,b]]=rank,hw=P.cooling[bk],stock=res.opts.stock,lead=n.total-b.total,mine=bk===k;
+  $('k-deg').textContent=(100*lossAt(P,y.cal,y.cyc,1)).toFixed(1)+'%';$('k-deg-s').textContent=`Lost in year 1. ${P.limits.eol_loss*100}% by ${yrs(y.life)}`;
+  const u=unc.find(x=>x.city===q.city&&x.rider===q.rider).methods,kindOf=n=>n==='best'?(P.cooling.best.q_act?'chiller':'passive'):n;
+  // the spread was computed at default settings, so it is applied here as a share of the current value
+  const lifeR=(n,v)=>{const m=u[kindOf(n)];return `${(v*m.life_lo/m.life).toFixed(1)} to ${(v*m.life_hi/m.life).toFixed(1)}`},costR=(n,v)=>{const m=u[kindOf(n)];return `${inr(v*m.cost_lo/m.cost)} to ${inr(v*m.cost_hi/m.cost)}`};
+  $('r-name').textContent=hw.label;$('r-sub').textContent=mine?'Already fitted':`You have ${P.cooling[k].label.toLowerCase()} fitted`;$('r-apply').hidden=mine;$('r-apply').dataset.cool=bk;
+  $('r-cost').textContent=inr(b.total);$('r-cost-s').textContent=`Likely ${costR(bk,b.total)}`;$('r-life').textContent=yrs(b.life);$('r-life-s').textContent=`Likely ${lifeR(bk,b.life)}`;
+  const why=[`Lowest annual cost of the ${rank.length} methods, ${inr(lead)} below ${P.cooling[nk].label.toLowerCase()}.${lead<500?' That is close to a tie, because prices are estimates.':''}`];
+  if(!mine)why.unshift(`Saves ${inr(y.total-b.total)} a year against your setup, and lasts ${yrs(b.life)} instead of ${yrs(y.life)}.`);
+  if(bk!=='best')why.push(`At default settings for this city and rider, it was cheapest in ${Math.round(100*u[bk].win)}% of 200 runs with uncertain inputs varied.`);
+  if(bk!=='stock')why.push(`On ${q.city}'s hottest day on record, cells peak at ${c1(b.record_peak)}, against ${c1(stock.record_peak)} in the stock pack.`);
+  why.push(b.record_blocked_h>.01?`Heat still blocks charging for ${b.record_blocked_h<1?Math.round(b.record_blocked_h*60)+' minutes':b.record_blocked_h.toFixed(1)+' hours'} on that day.`:'Heat never blocks charging, even on that day.');
+  if(y.soc_go<q.o.soc_max-.02)why.push('Warning: at your charging rate and start time, the pack is not full by the first trip.');
+  if(y.soc_min<P.limits.min_soc)why.push('Warning: this distance and speed run the pack nearly flat.');
+  $('r-why').innerHTML=why.map(t=>`<li>${t}</li>`).join('');
+  const mx=Math.max(...rank.map(r=>r[1].total));$('eco-t').textContent=`${q.city}, ${P.riders[q.rider].label.toLowerCase()}, using your current settings and the city's 12-month climate. Covers battery wear, hardware spread over eight years, upkeep and electricity. Likely ranges cover 8 in 10 runs with uncertain inputs varied.`;
+  $('eco').innerHTML=Object.entries(res.opts).filter(([n,o])=>P.cooling[n]&&isFinite(o.total)).map(([n,o])=>{const c=P.cooling[n];return `<li class="${n===k?'on':''}"><div><h3>${c.label}</h3><small>${c.inr?`${inr(c.inr)} to buy, adds ${+c.kg.toFixed(1)} kg${c.upkeep?`, ${inr(c.upkeep)} a year upkeep`:''}`:'Nothing to buy'}</small></div><span>${yrs(o.life)}<small>${lifeR(n,o.life)}</small></span><div><div class="bar"><i style="width:calc((100% - var(--r))*${o.total/mx})"></i>${inr(o.total)}</div><small>Likely ${costR(n,o.total)}${n===bk?', <b class="best">lowest</b>':''}</small></div></li>`}).join('');
+  const w=res.rw,z=P.runaway,wall=z.total_kj*z.wall_share,s0=y.record_peak;
+  const HOTC=[[0,[250,232,204]],[.35,[232,150,48]],[1,[170,16,36]]];[...$('burn').children].forEach((e,a)=>{e.setAttribute('fill',a===112?'#0b0e10':along(HOTC,(w.hot[a]-s0)/(z.trigger_c-s0)));if(a===112){e.setAttribute('stroke','#fff');e.setAttribute('stroke-width',3)}});$('burn-ramp').style.background=css(HOTC,0,1);$('burn-t').innerHTML=`<span style="left:0">${c1(s0)}</span><span style="left:100%">${z.trigger_c}°C, runaway starts</span>`;
+  $('f-text').textContent=`${q.city}, ${P.cooling[k].label.toLowerCase()}. Heat through the can wall warms the hottest neighbour to ${Math.round(w.neighbour_c)}°C${w.lost>1?` and sets off ${w.lost-1} more cells.`:'. Alone, it does not set off a second cell.'} This study models each cell separately, for conducted heat only.`;
+  const row=(t,v,on,pre='')=>`<div>${t}<span class="bar"><i class="${on?'on':''}" style="width:calc((100% - var(--r))*${v/z.total_kj})"></i>${pre}${v.toFixed(0)} kJ</span></div>`;
+  $('f-kj').innerHTML=`<h3 style="margin:0">What the failed cell gives off</h3>${row('Through its can wall',wall,1)}${row('As vented flame, gas and debris',z.total_kj-wall,1)}<h3>Enough to set off a neighbour</h3>${row('Wall heat',w.critical_kj,0,w.critical_kj>z.total_kj-.1?'over ':'')}${row('Vented heat landing on it',w.flame_kj)}<p class="warn" style="background:#283137"><b>Cooling does not stop vented flame.</b> Only ${w.flame_kj.toFixed(0)} of ${(z.total_kj-wall).toFixed(0)} kJ landing on one neighbour is enough. That needs vent shields, spacing and fused cells, proven by a real burn test.</p>`;
+}
+const busy=on=>{computing=on;for(const e of ['rec','k-deg-box','eco','fail-box'])$(e).classList.toggle('busy',on)};
+const src=$('engine').textContent+`;onmessage=e=>{const {P,q,id}=e.data,c=P.cities[q.city],cmp={},opts={};
+for(const k in P.cooling){const d=runDay(P,makeCfg(P,q.r,P.cooling[k],q.tmin,q.tmax,q.o),q.r.speed_x),v=d.trace.map(x=>x[2]);cmp[k]={lo:Math.min(...v),hi:d.t_peak,gap:d.spread,wh:d.cool_kwh*1000}}postMessage({id,cmp});
+for(const k in P.cooling)opts[k]=runYear(P,q.r,P.cooling[k],c,q.o);const co=P.cooling[q.cool],h=opts[q.cool].record_peak;
+postMessage({id,opts,rw:{...runaway(P,co,h,c.record),hot:runawayRun(P,co,h,c.record,P.runaway.total_kj*P.runaway.wall_share).hot}})}`;
+function update(){
+  q=read();SL.forEach(i=>paint($(i)));const pp={...P,home_c_rate:q.crate},co=P.cooling[q.cool],act=co.g_act+co.q_act>0;
+  $('o-ambient').textContent=c1(q.tmax);$('o-night').textContent=`Night low ${c1(q.tmin)}. Applies to this day only.`;$('o-speed').textContent=Math.round(IDC_TOP*q.r.speed_x)+' km/h';$('o-crate').textContent=`${(q.crate*P.pack.kwh).toFixed(2)} kW (${q.crate.toFixed(2)}C)`;
+  $('o-km').textContent=q.o.km+' km';$('o-sun').textContent=Math.round(q.o.sun*100)+'%';$('o-lim').textContent=Math.round(q.o.soc_max*100)+'%';$('o-plugin').textContent=clock(q.o.home_h);$('tset').disabled=!act;$('o-tset').textContent=act?c1(q.o.t_set):'no active cooling';
+  day=runDay(pp,makeCfg(pp,q.r,co,q.tmin,q.tmax,q.o),q.r.speed_x);
+  $('heat-in').textContent=`Heat in today: ${Math.round(day.heat_kwh*1000)} Wh from cells, ${Math.round(day.sun_kwh*1000)} Wh from sun`;
+  busy(true);draw();clearTimeout(timer);const id=++job;
+  timer=setTimeout(()=>{worker?.terminate();worker=new Worker(URL.createObjectURL(new Blob([src])));worker.onmessage=e=>{const d=e.data;if(d.id!==job)return;if(d.cmp){cmp=d.cmp;drawCmp()}else{res=d;busy(false);decide();show()}};worker.postMessage({P:pp,q,id})},220);
+}
+const soon=()=>{cancelAnimationFrame(due);due=requestAnimationFrame(update)};
+const put=o=>{job++;for(const k in o)$(k).value=o[k];for(const k in o)$(k).dispatchEvent(new Event('input',{bubbles:true}))};
+$('form').addEventListener('submit',e=>e.preventDefault());
+$('form').addEventListener('input',e=>{const i=e.target.id;
+  if(e.isTrusted&&(i==='city'||i==='when'))$('ambient').value=weather().max; // only a person's own change pulls in new defaults
+  if(e.isTrusted&&i==='rider'){const r=P.riders[$('rider').value];$('km').value=r.km;$('plugin').value=r.plug_in_h;$('speed').value=r.speed_x}
+  soon()});
+
+// ---- playback ----
+const ICON={true:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h4v14H3zM9 1h4v14H9z"/></svg>',false:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l11 7-11 7z"/></svg>'};
+let last=0;const setPlay=v=>{playing=v;last=0;$('p-toggle').innerHTML=ICON[v];$('p-toggle').setAttribute('aria-label',v?'Pause':'Play');$('b-run').disabled=v;$('b-pause').disabled=!v;show();if(v)requestAnimationFrame(tick)};
+let pos=0;const run=()=>{if(nowK()>=719)$('clock-o').value=0;pos=nowK();setPlay(true)};
+const tick=t=>{if(!playing)return;if(last)pos+=Math.min(t-last,200)/1000*rate;last=t;$('clock-o').value=Math.min(719,Math.floor(pos));if(pos>=719)return setPlay(false);show();requestAnimationFrame(tick)};
+const seek=k=>{$('clock-o').value=k;pos=k;if(playing)setPlay(false);else show()};
+$('clock-o').addEventListener('input',()=>seek(nowK()));$('p-toggle').onclick=()=>playing?setPlay(false):run();$('b-run').onclick=()=>{openTab('twin');run()};$('b-pause').onclick=()=>setPlay(false);$('b-reset').onclick=()=>{seek(0);setPlay(false)};
+document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{rate=+b.dataset.rate;document.querySelectorAll('[data-rate]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+$('s-abs').onclick=()=>{fit=false;legend();show()};$('s-fit').onclick=()=>{fit=true;legend();show()};
+
+// ---- zones, chart and tooltips ----
+const pick=z=>{sel=sel===z?null:z;show()};
+for(const id of ['map','zones'])$(id).addEventListener('click',e=>{const z=e.target.closest('[data-z]');if(z)pick(+z.dataset.z)});
+$('map').addEventListener('keydown',e=>{const z=e.target.closest('[data-z]');if(z&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+z.dataset.z)}});
+const chart=$('chart'),tip=$('tip'),at=e=>Math.max(0,Math.min(719,Math.round((e.clientX-chart.getBoundingClientRect().left-scale.l)/scale.w*719)));
+chart.onpointerdown=e=>{chart.setPointerCapture(e.pointerId);seek(at(e))};
+chart.onpointermove=e=>{const k=at(e),d=day.trace[k],x=e.clientX-chart.getBoundingClientRect().left;if(e.buttons)seek(k);tip.innerHTML=`<b>${clock(d[0])}, ${['parked','riding','charging'][d[5]]}</b><br>Hottest cells ${c1(d[2])}<br>Coolest cells ${c1(d[7])}<br>Pack case ${c1(d[3])}<br>Outside air ${c1(d[1])}`;tip.style.opacity=1;tip.style.top='30px';tip.style.left=(x>chart.clientWidth/2?x-tip.offsetWidth-14:x+14)+'px'};
+chart.onpointerleave=()=>tip.style.opacity=0;
+
+// ---- cities ----
+const KIND={habits:'Better habits',passive:'Better case',fan:'Fan',chiller:'Chiller'},cities=Object.keys(P.cities),riders=Object.keys(P.riders),costs=(c,r)=>Object.keys(KIND).map(k=>optimum.find(o=>o.city===c&&o.rider===r&&o.kind===k));
+$('best').innerHTML=cities.map(c=>`<tr><th scope="row">${c}</th>${riders.map(r=>{const [a,b]=costs(c,r).sort((x,y)=>x.total-y.total),t=`beats ${KIND[b.kind].toLowerCase()} by ${inr(b.total-a.total)}`;return `<td><button type="button" class="${a.kind==='chiller'?'ch':''}" data-city="${c}" data-rider="${r}" aria-label="${c}, ${P.riders[r].label}: ${KIND[a.kind]}, ${inr(a.total)} a year, ${t}. Load this setup."><b>${KIND[a.kind]}</b><span>${inr(a.total)} a year</span><span>${t}</span></button></td>`}).join('')}</tr>`).join('');
+$('full').innerHTML=cities.flatMap(c=>riders.map(r=>{const v=costs(c,r),mn=Math.min(...v.map(o=>o.total));return `<tr><td>${c}</td><td>${P.riders[r].label}</td><td>${inr(grid.find(x=>x.city===c&&x.rider===r).total)}</td>${v.map(o=>`<td>${o.total===mn?`<b>${inr(o.total)}</b>`:inr(o.total)}</td>`).join('')}</tr>`})).join('');
+const mxs=Math.max(...sens.map(s=>s.liquid)),price=P.cooling.liquid.inr;$('sens').innerHTML=sens.map(s=>`<span>${s.label}</span><div class="bar"><i class="${s.liquid>price?'on':''}" style="width:calc((100% - var(--r))*${Math.max(0,s.liquid)/mxs})"></i>${s.liquid<0?'Loses '+inr(-s.liquid):inr(s.liquid)}</div>`).join('');
+const crossed=Object.entries(brk.cross).filter(x=>x[1]).sort((a,b)=>a[1]-b[1]),never=cities.filter(c=>!brk.cross[c]);
+$('be-h').textContent=`Best estimate: a chiller beats passive cooling from about ${Math.round(crossed[0][1]/5)*5} km a day in ${crossed[0][0]}${never.length?`, and never up to 140 km in ${never.join(' or ')}`:''}`;
+$('be-r').innerHTML=`<b>Treat this as a guide, not a rule.</b> With uncertain inputs varied ${brk.nagpur_range.draws} times, the middle result for Nagpur was ${Math.round(brk.nagpur_range.mid)} km. One in ten runs put it at ${Math.round(brk.nagpur_range.lo)} km or less, and in ${Math.round(100*brk.nagpur_range.never)}% the chiller never paid. A quoted chiller price and a measured sun load would narrow it.`;
+function drawBe(){
+  const svg=$('be').querySelector('svg'),W=svg.clientWidth,H=svg.clientHeight,l=66,rr=94,t=14,b=44;if(!W)return;const R=brk.rows,hi=40000,lo=-10000,x=k=>l+(W-l-rr)*(k-20)/120,y=v=>t+(H-t-b)*(hi-v)/(hi-lo);
+  let s=`<clipPath id="bc"><rect x="${l}" y="${t}" width="${W-l-rr}" height="${H-t-b}"/></clipPath>`;for(let v=lo;v<=hi;v+=10000)s+=`<path d="M${l} ${y(v)}H${W-rr}" stroke="var(--line)"/><text x="${l-8}" y="${y(v)+5}" text-anchor="end">${inr(v)}</text>`;
+  for(let k=20;k<=140;k+=W<560?40:20)s+=`<text x="${x(k)}" y="${H-24}" text-anchor="middle">${k}</text>`;s+=`<text x="${(l+W-rr)/2}" y="${H-4}" text-anchor="middle">Distance per day, km</text>`;
+  const ends=cities.map(c=>{const p=R.filter(q=>q.city===c),hot=c===crossed[0][0],never=!brk.cross[c];let e=p[p.length-1],ex=x(e.km),ey=y(e.max_price);for(let i=1;i<p.length;i++)if(p[i].max_price>hi){const f=(hi-p[i-1].max_price)/(p[i].max_price-p[i-1].max_price);ex=x(p[i-1].km+f*(p[i].km-p[i-1].km));ey=t;break}
+    s+=`<path clip-path="url(#bc)" d="M${p.map(q=>`${x(q.km)} ${y(q.max_price)}`).join('L')}" fill="none" stroke="${hot?'var(--cell)':never?'var(--air)':'var(--mute)'}" stroke-width="${hot||never?2.5:2}"/>`;if(brk.cross[c])s+=`<circle cx="${x(brk.cross[c])}" cy="${y(brk.price)}" r="5" fill="${hot?'var(--cell)':'var(--soft)'}" stroke="var(--card)" stroke-width="2"/>`;return{c,ex,ey,hot:hot||never}}).sort((a,b)=>a.ey-b.ey||a.ex-b.ex);
+  s+=`<path d="M${l} ${y(brk.price)}H${W-rr}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 5"/><text class="hal" x="${l+6}" y="${y(brk.price)-7}" style="fill:var(--ink)">Assumed chiller price, ${inr(brk.price)}</text>`;
+  let last=-99;for(const e of ends){const yy=Math.max(e.ey+5,last+17);last=yy;s+=`<text x="${W-rr+8}" y="${yy}" style="fill:var(--ink);font-weight:${e.hot?600:400}">${e.c}</text>`}
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+}
+const kms=[...new Set(brk.rows.map(q=>q.km))];$('be-th').innerHTML=`<tr><th>City</th><th>Chiller pays from</th>${kms.map(k=>`<th>${k} km</th>`).join('')}</tr>`;
+$('be-tb').innerHTML=cities.map(c=>`<tr><td>${c}</td><td>${brk.cross[c]?Math.round(brk.cross[c])+' km a day':'never here'}</td>${kms.map(k=>{const q=brk.rows.find(z=>z.city===c&&z.km===k);return `<td>${q?inr(q.max_price):'out of range'}</td>`}).join('')}</tr>`).join('');
+$('val').innerHTML=valid?`<p class="lede soft" id="val-src"></p><div class="scroll"><table class="full-t"><thead><tr><th>On data the fit never saw</th><th>Average error</th><th>RMS error</th><th>Worst</th><th>Within 2°C</th></tr></thead><tbody>${Object.entries(valid.held_out).map(([k,e])=>`<tr><td>${k}</td><td>${e.mae_c.toFixed(1)}°C</td><td>${e.rmse_c.toFixed(1)}°C</td><td>${e.worst_c.toFixed(1)}°C</td><td>${Math.round(e.within_2c*100)}%</td></tr>`).join('')}</tbody></table></div>`:`<p class="lede"><b>Not validated yet.</b> No measured scooter log has been compared with this model, so no prediction error can be stated. Until one is, treat this as a simulator, not a digital twin.</p><p class="lede soft">The project includes a validation tool. It fits three parameters to the first 60% of a log, then reports errors on the rest, which the fit never saw. The log needs time, pack current, air temperature and cell temperature.</p>`;
+if(valid)$('val-src').textContent=valid.source;
+const dropBest=()=>{delete P.cooling.best;$('cooling').querySelector('[value=best]')?.remove()};
+function loadBest(c,r){
+  const o=costs(c,r).sort((x,y)=>x.total-y.total)[0],rd=P.riders[r];dropBest();
+  P.cooling.best={...o.hw,label:`Optimised ${o.kind==='chiller'?'chiller':'case'}, sized for ${c}`};$('cooling').add(new Option(P.cooling.best.label,'best'));
+  put({...START,city:c,rider:r,ambient:P.cities[c].max[4],speed:rd.speed_x,cooling:'best',km:rd.km,lim:Math.round(o.soc_max*100),plugin:Math.min(28,Math.round((rd.plug_in_h+o.delay_h)*2)/2),tset:o.t_set});openTab('twin');scrollTo(0,0);
+}
+$('b-defaults').onclick=()=>{dropBest();put(START)};
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(d?.cool){if(P.cooling[d.cool])put({cooling:d.cool})}else if(d?.city)loadBest(d.city,d.rider)});
+
+// ---- tabs, each with its own address ----
+const TABS=['twin','analytics','safety'];
+function openTab(n,push=true){if(!TABS.includes(n))n='twin';for(const t of TABS){const on=t===n;$(t).hidden=!on;$('t-'+t).setAttribute('aria-selected',on);$('t-'+t).tabIndex=on?0:-1}if(push&&location.hash.slice(1)!==n)history.replaceState(null,'','#'+n);if(n==='twin')draw();if(n==='analytics')drawBe()}
+TABS.forEach((t,i)=>{$('t-'+t).onclick=()=>openTab(t);$('t-'+t).onkeydown=e=>{const s={ArrowRight:1,ArrowLeft:-1}[e.key];if(s){const n=TABS[(i+s+3)%3];openTab(n);$('t-'+n).focus()}}});addEventListener('hashchange',()=>openTab(location.hash.slice(1),false));
+
+// ---- export: a real file where the viewer allows it, otherwise the clipboard ----
+const say=t=>{const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>e.style.opacity=0,5000)};
+const saver=window.claude?.use?.('downloads');
+$('b-export').onclick=async()=>{
+  const set=`# Simulated data, not sensor readings\n# City ${q.city}; peak ambient ${c1(q.tmax)}; night low ${c1(q.tmin)}\n# Profile ${P.riders[q.rider].label}; top speed ${Math.round(IDC_TOP*q.r.speed_x)} km/h; ${q.o.km} km a day; sun ${q.o.sun*100}%\n# Cooling ${P.cooling[q.cool].label}; thermostat ${c1(q.o.t_set)}; home charging ${q.crate.toFixed(2)}C from ${clock(q.o.home_h)} to ${Math.round(q.o.soc_max*100)}%\n`;
+  const csv=set.replaceAll('°','')+'time,ambient_c,outer_ring_c,middle_rings_c,core_c,case_c,soc_pct,state,cooling_on\n'+day.trace.map(d=>[clock(d[0]),...[1,8,9,10,3].map(i=>d[i].toFixed(2)),(d[4]*100).toFixed(1),['parked','riding','charging'][d[5]],d[6]].join()).join('\n')+'\n',name='battery-thermal-day.csv';
+  try{const dl=await Promise.race([saver,new Promise(r=>setTimeout(r,2000))]);if(dl){await dl.save({filename:name,data:csv});return say('Saved '+name)}if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=name;a.click();return say('Saved '+name)}}catch{return say('The file was not saved. Select Export CSV to try again.')}
+  try{await navigator.clipboard.writeText(csv);say('This viewer cannot save files, so the CSV was copied. Paste it into a spreadsheet.')}catch{say('This viewer blocks saving and copying. Open the page in its own tab and try again.')}
+};
+legend();setPlay(false);update();openTab(location.hash.slice(1),false);new ResizeObserver(draw).observe(chart);new ResizeObserver(drawBe).observe($('be'));document.fonts?.ready.then(draw);
+}</script>
+@@HOT@@
+</body></html>

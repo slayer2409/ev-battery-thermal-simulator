@@ -1,0 +1,32 @@
+{
+  "pack": {"ns": 14, "np": 15, "cap_ah": 4.85, "cell_kg": 0.068, "cell_cp": 950, "case_kg": 6.0, "case_cp": 900,
+           "r25": 0.030, "r_b": 2400, "r_con": 0.003, "v_max": 4.2, "kwh": 3.7},
+  "ocv": [3.00, 3.42, 3.53, 3.60, 3.65, 3.71, 3.80, 3.90, 3.99, 4.07, 4.19],
+  "thermal": {"g_cell_case": 5.0, "end_share": 0.4, "g_link": 0.03, "plate_c": 15, "case_area": 0.35, "h_still": 5.0, "h_ride": 3.0, "sun_area": 0.04, "sun_peak": 900},
+  "vehicle": {"kg": 111.6, "rider_kg": 75, "cda": 0.50, "crr": 0.013, "eff": 0.85, "regen": 0.4, "aux_w": 30},
+  "limits": {"charge_max_c": 50, "ride_max_c": 60, "eol_loss": 0.30, "min_soc": 0.10},
+  "runaway": {"total_kj": 83.9, "wall_share": 0.17, "self_heat_c": 93, "trigger_c": 131, "release_s": 10, "minutes": 60},
+  "money": {"pack_inr_per_kwh": 20000, "elec_inr_per_kwh": 8, "scooter_years": 8, "life_cap_years": 15},
+  "idc": [[0,16],[14,6],[22,4],[13,4],[13,2],[23,5],[31,5],[25,3],[25,4],[21,2],[34,8],[42,7],[37,3],[37,7],[34,2],[42,7],[27,9],[14,7],[0,7]],
+  "cooling": {
+    "stock":   {"label": "Stock sealed pack",      "gcc_x": 1, "fin_x": 1, "g_act": 0,  "q_act": 0,   "p_act": 0,   "inr": 0,     "link_x": 1, "kg": 0,   "upkeep": 0},
+    "passive": {"label": "Better case (potting + fins)",  "gcc_x": 3, "fin_x": 2, "g_act": 0,  "q_act": 0,   "p_act": 0,   "inr": 1500,  "link_x": 5, "kg": 1.5, "upkeep": 0},
+    "fan":     {"label": "Forced-air fan",         "gcc_x": 1, "fin_x": 1, "g_act": 10, "q_act": 0,   "p_act": 12,  "inr": 2500,  "link_x": 1, "kg": 0.5, "upkeep": 300},
+    "liquid":  {"label": "Liquid loop + radiator", "gcc_x": 1, "fin_x": 1, "g_act": 40, "q_act": 0,   "p_act": 30,  "inr": 8000,  "link_x": 1, "kg": 3,   "upkeep": 800},
+    "chiller": {"label": "Refrigerated chiller",   "gcc_x": 1, "fin_x": 1, "g_act": 0,  "q_act": 250, "p_act": 100, "inr": 15000, "link_x": 1, "kg": 7,   "upkeep": 1500}
+  },
+  "riders": {
+    "commuter": {"label": "Office commuter", "km": 24,  "speed_x": 1.0,  "trips_h": [9.0, 18.5],  "topup": null, "plug_in_h": 19.5},
+    "fast":     {"label": "Fast rider",      "km": 50,  "speed_x": 1.6,  "trips_h": [9.0, 18.5],  "topup": null, "plug_in_h": 20.0},
+    "delivery": {"label": "Delivery rider",  "km": 100, "speed_x": 1.2,  "trips_h": [11.0, 18.0], "topup": [14.0, 15.5, 0.55, 0.80], "plug_in_h": 22.5}
+  },
+  "ageing_scale": 0.78,
+  "home_c_rate": 0.18,
+  "cities": {
+    "Bengaluru": {"max": [28.4,30.9,33.4,34.1,33.1,29.7,28.3,28.1,28.6,28.5,27.4,26.9], "min": [16.1,17.6,20.2,22.1,21.8,20.6,20.1,20.0,20.0,19.8,18.3,16.4], "record": 39.2},
+    "Hyderabad": {"max": [28.6,31.8,35.2,37.6,38.8,34.4,30.5,29.6,30.1,30.4,28.8,27.8], "min": [13.9,15.5,20.3,24.1,26.0,23.9,22.5,22.0,21.7,20.0,16.4,13.1], "record": 45.5},
+    "Delhi":     {"max": [20.1,24.2,29.9,36.5,39.9,39.0,35.6,34.2,34.1,33.0,28.4,22.8], "min": [7.5,10.6,15.6,21.3,25.8,27.7,27.5,26.7,25.0,19.5,13.0,8.4], "record": 47.2},
+    "Chennai":   {"max": [29.3,30.9,32.9,34.5,37.1,37.0,35.3,34.7,34.2,32.1,29.9,28.9], "min": [21.2,22.2,24.2,26.6,28.0,27.5,26.4,25.9,25.6,24.6,23.1,21.9], "record": 45.0},
+    "Nagpur":    {"max": [28.9,31.9,36.4,40.6,43.1,38.1,31.9,30.8,32.4,33.2,31.3,29.3], "min": [14.1,16.0,19.7,25.1,28.1,26.6,24.4,23.5,23.4,21.4,17.1,13.2], "record": 47.9}
+  }
+}
