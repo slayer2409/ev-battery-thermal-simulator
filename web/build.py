@@ -19,8 +19,7 @@ data = {"P": P, "optimum": keep(read("results/optimum.json"), ["city", "rider", 
         # only a measured log may appear on the page; the made-up demo writes to a different file
         "valid": read("results/validation.json") if (W.parent / "results/validation.json").exists() else None}
 page = (W / "template.html").read_text()
-for k, v in {"DATA": json.dumps(data, ensure_ascii=False), "ENGINE": (W / "twin.js").read_text(),
-             "HOT": (W / "restore.html").read_text()}.items():
+for k, v in {"DATA": json.dumps(data, ensure_ascii=False), "ENGINE": (W / "twin.js").read_text()}.items():
     page = page.replace(f"@@{k}@@", v)
 assert "@@" not in page
 (W / "index.html").write_text(page)
